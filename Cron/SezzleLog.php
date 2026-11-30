@@ -12,6 +12,7 @@ use Magento\Framework\Filesystem\Driver\File;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Sezzle\Sezzlepay\Api\V1Interface;
 use Sezzle\Sezzlepay\Helper\Data;
+use Sezzle\Sezzlepay\Helper\Util;
 use Sezzle\Sezzlepay\Gateway\Config\Config;
 
 /**
@@ -91,9 +92,25 @@ class SezzleLog
                 $this->helper->logSezzleActions("No log contents to send.");
                 return;
             }
-            $this->v1->sendLogsToSezzle($merchantUUID, $logContents, $store->getId());
+            $this->v1->sendLogsToSezzle($merchantUUID, $this->redactLogContents($logContents), $store->getId());
             $this->helper->logSezzleActions("****Cron end****");
             return;
         }
+    }
+
+    /**
+     * Redact the log file again on its way to Sezzle
+     *
+     * Today's file can still hold lines an earlier version of this module wrote before the
+     * upgrade, with credentials and shopper data in clear, so it is not trusted to be clean.
+     * Line by line so one oversized line that the pattern cannot process only costs that line
+     * rather than the whole upload.
+     *
+     * @param string $contents
+     * @return string
+     */
+    private function redactLogContents(string $contents): string
+    {
+        return implode("\n", array_map([Util::class, 'redactSensitiveText'], explode("\n", $contents)));
     }
 }

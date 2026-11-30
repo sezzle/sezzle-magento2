@@ -103,16 +103,15 @@ class Data extends AbstractHelper
             }
 
             // Redact before serializing, not at the call sites. This log file is routinely
-            // sent to Sezzle support by merchants, and a credential that reaches it has
-            // left the merchant's control.
+            // sent to Sezzle support by merchants, and a credential or a shopper's personal
+            // data that reaches it has left the merchant's control.
             if (is_array($data)) {
                 $data = $this->jsonSerializer->serialize(Util::redactSensitive($data));
             } elseif (is_string($data)) {
                 $data = Util::redactSensitiveText($data);
             }
 
-            $customerSessionId = $this->customerSession->getSessionId();
-            $logData = $customerSessionId . ' ' . $data;
+            $logData = $this->getSessionReference() . ' ' . $data;
             $this->logger->info($logData);
         } catch (NoSuchEntityException|InputException $e) {
         } catch (\Throwable $e) {
@@ -123,6 +122,25 @@ class Data extends AbstractHelper
             // reach this. Reported through Magento's own logger so it does not go unnoticed.
             $this->logCriticalFailure('Could not write to the Sezzle log', $e);
         }
+    }
+
+    /**
+     * A stable, non-reversible stand-in for the shopper's session ID
+     *
+     * Log lines are prefixed with this so the lines of one checkout can still be grouped
+     * together. The raw session ID used to be written here, and anyone holding the log could
+     * replay it as the shopper's session cookie.
+     *
+     * @return string
+     */
+    private function getSessionReference(): string
+    {
+        $sessionId = (string)$this->customerSession->getSessionId();
+        if ($sessionId === '') {
+            return '-';
+        }
+
+        return substr(hash('sha256', $sessionId), 0, 12);
     }
 
     /**

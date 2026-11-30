@@ -81,6 +81,75 @@ class Util
     ];
 
     /**
+     * Key endings whose values identify a shopper
+     *
+     * Same word-list shape and suffix matching as SENSITIVE_KEY_SUFFIXES, and applied by the
+     * same two matchers. Held separately because the reason differs: these are not merchant
+     * credentials but shopper PII (name, contact details, date of birth, address), which the
+     * Sezzle session request carries in its customer block and which customer and order
+     * responses echo back. None of it is needed to diagnose a checkout - the quote, order and
+     * Sezzle UUIDs that stay readable are enough to find the shopper in the right system.
+     *
+     * "address" swallows a whole billing_address or shipping_address object at once, and with
+     * it the address "name" field. A bare "name" is deliberately not listed: outside an address
+     * it names a cart item, which support does read.
+     *
+     * Suffix collisions are the reason some obvious words are absent: "mobile" would catch
+     * an is_mobile flag, and "state" or "region" would catch order state, which on its own
+     * identifies nobody.
+     */
+    const PII_KEY_SUFFIXES = [
+        ["email"],
+        ["first", "name"],
+        ["last", "name"],
+        ["middle", "name"],
+        ["full", "name"],
+        ["phone"],
+        ["phone", "number"],
+        ["telephone"],
+        ["fax"],
+        ["dob"],
+        ["date", "of", "birth"],
+        ["birth", "date"],
+        ["birthday"],
+        ["gender"],
+        ["street"],
+        ["street", "1"],
+        ["street", "2"],
+        ["street", "3"],
+        ["address"],
+        ["address", "1"],
+        ["address", "2"],
+        ["city"],
+        ["postcode"],
+        ["postal", "code"],
+        ["zip"],
+        ["zip", "code"],
+        ["ssn"],
+        ["taxvat"],
+        ["vat", "id"]
+    ];
+
+    /**
+     * Key endings for session identifiers
+     *
+     * A Magento session ID in a log file is enough to take over the shopper's session, cart and
+     * account, so it is treated as a credential.
+     */
+    const SESSION_KEY_SUFFIXES = [
+        ["session", "id"],
+        ["cookie"]
+    ];
+
+    /**
+     * Matches an email address anywhere in free text
+     *
+     * Key matching only reaches structured payloads. Exception messages are logged as plain
+     * strings, and Magento's own validation messages quote the address they rejected.
+     */
+    const EMAIL_PATTERN = '/[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}/';
+
+    /**
      * Keys that stay readable however they are spelled
      *
      * Public key is already handed to the browser by the checkout config provider, so it is
@@ -168,13 +237,23 @@ class Util
             return false;
         }
 
-        foreach (self::SENSITIVE_KEY_SUFFIXES as $words) {
+        foreach (self::allSensitiveSuffixes() as $words) {
             if (str_ends_with($normalised, implode('', $words))) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * Every key ending that is redacted: credentials, session identifiers and shopper PII
+     *
+     * @return array<int, string[]>
+     */
+    private static function allSensitiveSuffixes(): array
+    {
+        return array_merge(self::SENSITIVE_KEY_SUFFIXES, self::SESSION_KEY_SUFFIXES, self::PII_KEY_SUFFIXES);
     }
 
     /**
@@ -196,14 +275,20 @@ class Util
         $result = preg_replace_callback(
             self::sensitivePattern(),
             static function (array $match): string {
-                // Mirror the escaping of the value we are replacing, so an embedded JSON
-                // document stays parseable after redaction instead of gaining a stray quote.
-                $quote = str_starts_with($match[2], '\\"') ? '\\"' : '"';
+                // Mirror the escaping of the key we matched, so an embedded JSON document
+                // stays parseable after redaction instead of gaining a stray quote. Taken from
+                // the key rather than the value because an address object or a street array
+                // has no opening quote of its own.
+                $quote = str_starts_with($match[1], '\\"') ? '\\"' : '"';
 
                 return $match[1] . $quote . self::REDACTED . $quote;
             },
             $text
         );
+
+        if ($result !== null) {
+            $result = preg_replace(self::EMAIL_PATTERN, self::REDACTED, $result);
+        }
 
         // preg_replace_callback() returns null when the match runs past pcre.backtrack_limit
         // or exhausts the JIT stack, which a large response body can do. Dropping the line is
@@ -233,12 +318,16 @@ class Util
     {
         if (self::$sensitivePattern === null) {
             $suffixes = [];
-            foreach (self::SENSITIVE_KEY_SUFFIXES as $words) {
+            foreach (self::allSensitiveSuffixes() as $words) {
                 $suffixes[] = implode('[_\-]?', array_map('preg_quote', $words));
             }
 
+            // The last two value alternatives take a flat object or array whole - an address
+            // object, or Magento's street lines - so none of its fields survive. A nested one
+            // does not match, which leaves its own sensitive keys to be matched one by one.
             self::$sensitivePattern = '/(\\\\?"[A-Za-z0-9_\-]*(?:' . implode('|', $suffixes) . ')\\\\?"\s*:\s*)'
-                . '("(?:[^"\\\\]|\\\\.)*"|\\\\"(?:(?!\\\\").)*\\\\"|-?\d+(?:\.\d+)?|true|false|null)/i';
+                . '("(?:[^"\\\\]|\\\\.)*"|\\\\"(?:(?!\\\\").)*\\\\"|-?\d+(?:\.\d+)?|true|false|null'
+                . '|\{[^{}]*\}|\[[^\[\]]*\])/i';
         }
 
         return self::$sensitivePattern;

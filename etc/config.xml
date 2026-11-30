@@ -33,12 +33,12 @@
 
 <!--                Sezzle specific config-->
                 <payment_mode>sandbox</payment_mode>
-                <log_tracker>1</log_tracker>
+                <log_tracker>0</log_tracker>
                 <active_in_context>0</active_in_context>
                 <tokenize>0</tokenize>
                 <billing_address_required>1</billing_address_required>
                 <sort_order>0</sort_order>
-                <send_logs_via_cron>1</send_logs_via_cron>
+                <send_logs_via_cron>0</send_logs_via_cron>
                 <active_in_context>0</active_in_context>
                 <settlement_reports>0</settlement_reports>
                 <widget_pdp>0</widget_pdp>

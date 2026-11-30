@@ -327,6 +327,182 @@ class UtilTest extends TestCase
     }
 
     /**
+     * The customer block CustomerRequestBuilder puts on every session request. Name, contact
+     * details, date of birth and both addresses all used to reach var/log/sezzlepay.log, and
+     * from there the merchant-logs upload.
+     */
+    public function testSessionCustomerBlockHidesShopperPii(): void
+    {
+        $address = [
+            'name' => 'Jane Shopper',
+            'street' => '123 Main St',
+            'street2' => 'Apt 4',
+            'city' => 'Minneapolis',
+            'state' => 'MN',
+            'postal_code' => '55401',
+            'country_code' => 'US',
+            'phone' => '6125550100'
+        ];
+        $redacted = Util::redactSensitive([
+            'log_origin' => 'placeRequest',
+            'request' => ['body' => ['customer' => [
+                'tokenize' => true,
+                'email' => 'jane@example.com',
+                'first_name' => 'Jane',
+                'last_name' => 'Shopper',
+                'phone' => '6125550100',
+                'dob' => '1990-01-31',
+                'shipping_address' => $address,
+                'billing_address' => $address
+            ]]]
+        ]);
+
+        $customer = $redacted['request']['body']['customer'];
+        foreach (['email', 'first_name', 'last_name', 'phone', 'dob', 'shipping_address', 'billing_address'] as $key) {
+            $this->assertSame(Util::REDACTED, $customer[$key], $key . ' was left readable');
+        }
+        $this->assertTrue($customer['tokenize']);
+
+        $encoded = json_encode($redacted);
+        foreach (['Jane', 'Shopper', 'jane@example.com', '6125550100', '1990-01-31', 'Main St', '55401'] as $pii) {
+            $this->assertStringNotContainsString($pii, $encoded);
+        }
+    }
+
+    /**
+     * Gateway\Http\Client logs response bodies as the raw string curl returned, so a customer
+     * or order read only has the text matcher between it and the log.
+     */
+    public function testShopperPiiInARawResponseBodyIsRedacted(): void
+    {
+        $body = '{"uuid":"order-123","customer":{"email":"jane@example.com","first_name":"Jane",'
+            . '"last_name":"Shopper","phone":"6125550100","dob":"1990-01-31",'
+            . '"billing_address":{"name":"Jane Shopper","street":"123 Main St","postal_code":"55401"}},'
+            . '"items":[{"name":"Blue Shirt","sku":"SKU-1","quantity":1}],"authorization":null}';
+
+        $redacted = Util::redactSensitiveText($body);
+
+        foreach (['Jane', 'jane@example.com', '6125550100', '1990-01-31', 'Main St', '55401'] as $pii) {
+            $this->assertStringNotContainsString($pii, $redacted);
+        }
+        // Order and item details are what support reads the log for.
+        $this->assertStringContainsString('"uuid":"order-123"', $redacted);
+        $this->assertStringContainsString('"name":"Blue Shirt"', $redacted);
+        $this->assertIsArray(json_decode($redacted, true));
+    }
+
+    public function testShopperPiiInsideEscapedEmbeddedJsonIsRedacted(): void
+    {
+        $redacted = Util::redactSensitiveText(
+            '{"body":"{\\"email\\":\\"jane@example.com\\",\\"shipping_address\\":{\\"city\\":\\"Minneapolis\\"},'
+            . '\\"order_uuid\\":\\"ou-1\\"}"}'
+        );
+
+        $this->assertStringNotContainsString('jane@example.com', $redacted);
+        $this->assertStringNotContainsString('Minneapolis', $redacted);
+        $this->assertStringContainsString('ou-1', $redacted);
+        $decoded = json_decode($redacted, true);
+        $this->assertIsArray($decoded);
+        $this->assertIsArray(json_decode($decoded['body'], true));
+    }
+
+    /**
+     * Magento stores street lines as an array, which the text matcher has to take whole.
+     */
+    public function testStreetLinesArrayIsRedactedInRawJson(): void
+    {
+        $redacted = Util::redactSensitiveText('{"street":["123 Main St","Apt 4"],"quote_id":"42"}');
+
+        $this->assertStringNotContainsString('Main St', $redacted);
+        $this->assertStringContainsString('"quote_id":"42"', $redacted);
+    }
+
+    /**
+     * Exception messages arrive as plain strings, and Magento's validation messages quote the
+     * address they rejected.
+     */
+    public function testEmailInFreeTextIsRedacted(): void
+    {
+        $redacted = Util::redactSensitiveText('"jane.o+test@mail.example.co.uk" is not a valid email address.');
+
+        $this->assertStringNotContainsString('jane.o+test@mail.example.co.uk', $redacted);
+        $this->assertStringContainsString('is not a valid email address', $redacted);
+    }
+
+    #[DataProvider('piiKeySpellingProvider')]
+    public function testPiiKeyVariantsAreRedacted(string $key): void
+    {
+        $redacted = Util::redactSensitive([$key => 'LEAK']);
+        $this->assertSame(Util::REDACTED, $redacted[$key], $key . ' was left readable');
+
+        $asText = Util::redactSensitiveText('{"' . $key . '":"LEAK"}');
+        $this->assertStringNotContainsString('LEAK', $asText, $key . ' was left readable in raw JSON');
+    }
+
+    /**
+     * @return array<string, string[]>
+     */
+    public static function piiKeySpellingProvider(): array
+    {
+        return [
+            'customer email' => ['customer_email'],
+            'camel case first name' => ['firstName'],
+            'magento last name' => ['lastname'],
+            'phone number' => ['phone_number'],
+            'magento telephone' => ['telephone'],
+            'date of birth' => ['date_of_birth'],
+            'dob upper case' => ['DOB'],
+            'postcode' => ['postcode'],
+            'zip code' => ['zipCode'],
+            'second street line' => ['street2'],
+            'ip address' => ['remote_ip_address'],
+            'session id' => ['session_id'],
+            'magento session id' => ['SESSID_session_id']
+        ];
+    }
+
+    /**
+     * The identifiers that let support find the shopper in the right system are pseudonymous,
+     * and losing them would make the log useless for the checkout failures it exists for.
+     */
+    public function testIdentifiersAndOrderDetailsStayReadable(): void
+    {
+        $payload = [
+            'quote_id' => '42',
+            'order_id' => '100000001',
+            'order_uuid' => 'ou-1',
+            'customer_uuid' => 'cu-1',
+            'merchant_uuid' => 'mu-1',
+            'reference_id' => '100000001',
+            'state' => 'processing',
+            'country_code' => 'US',
+            'checkout_url' => 'https://checkout.sezzle.com/?id=ou-1',
+            'billing_address_required' => true,
+            'items' => [['name' => 'Blue Shirt', 'sku' => 'SKU-1']]
+        ];
+
+        $this->assertSame($payload, Util::redactSensitive($payload));
+    }
+
+    /**
+     * Cron\SezzleLog re-redacts the log file line by line before upload, so a line an earlier
+     * version wrote in Monolog's line format must come out clean.
+     */
+    public function testAMonologLineFromAnOlderVersionIsRedacted(): void
+    {
+        $line = '[2026-11-29T10:00:00.000000+00:00] sezzlepay.INFO: abc123 {"log_origin":"getToken",'
+            . '"request":{"body":{"public_key":"pk","private_key":"sk_LEAK"}},'
+            . '"response":{"body":{"token":"tok_LEAK","customer":{"dob":"1990-01-31"}}}} [] []';
+
+        $redacted = Util::redactSensitiveText($line);
+
+        $this->assertStringNotContainsString('LEAK', $redacted);
+        $this->assertStringNotContainsString('1990-01-31', $redacted);
+        $this->assertStringContainsString('"public_key":"pk"', $redacted);
+        $this->assertStringEndsWith('[] []', $redacted);
+    }
+
+    /**
      * @param array $data
      * @return Address|MockObject
      */
