@@ -6,21 +6,6 @@
 
 # Sezzle Magento 2 Extension Changelog
 
-## Unreleased
-
-### Highlights
-
-- Stop writing shopper personal data to `var/log/sezzlepay.log`: name, email, phone, date of birth and
-  billing and shipping addresses are now redacted from every logged request, response and message,
-  alongside the API credentials already redacted since 7.0.28
-- Stop writing the shopper's Magento session ID to the log; lines are prefixed with a short one-way
-  hash of it instead, so the lines of one checkout can still be grouped
-- Stop the log upload from copying the whole log file back into the log on every run
-- Redact the log file again before it is sent to Sezzle, so lines written by an earlier version are not
-  uploaded in clear
-- **Enable Log Tracker** and **Send Logs to Sezzle** now default to **No** on new installs. Stores that
-  saved either setting keep their saved value
-
 ## Version 7.0.28
 
 _Mon 21 Sep 2026_
