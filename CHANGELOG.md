@@ -20,7 +20,7 @@ Tested and verified in clean installations of Magento 2:
 
 ### Highlights
 
-- Add **Sezzle Ads** configuration to _Widget Settings_; (requires Sezzle enrollment)
+- Add **Sezzle Ads** configuration to _Widget Settings_ (requires Sezzle enrollment).
 - Update checkout installment widget to reflect region-appropriate products.
 - Keep shopper personal information and sensitive keys out of `var/log/sezzlepay.log`.
 - Default **Enable Log Tracker** and **Send Logs to Sezzle** to **No** on new installs.
