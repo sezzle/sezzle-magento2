@@ -6,6 +6,25 @@
 
 # Sezzle Magento 2 Extension Changelog
 
+## Version 7.0.29
+
+_Tue 01 Dec 2026_
+
+### Supported Editions & Versions
+
+Tested and verified in clean installations of Magento 2:
+
+- Magento Open Source Edition (CE) version 2.4 and later.
+- Magento Commerce On Prem Edition (EE) version 2.4 and later.
+- Magento Commerce Cloud Edition (ECE) version 2.4 and later.
+
+### Highlights
+
+- Add **Sezzle Ads** configuration to _Widget Settings_ (requires Sezzle enrollment).
+- Update checkout installment widget to reflect region-appropriate products.
+- Keep shopper personal information and sensitive keys out of `var/log/sezzlepay.log`.
+- Default **Enable Log Tracker** and **Send Logs to Sezzle** to **No** on new installs.
+
 ## Version 7.0.28
 
 _Mon 21 Sep 2026_
