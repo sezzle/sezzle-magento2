@@ -6,6 +6,39 @@
 
 # Sezzle Magento 2 Extension Changelog
 
+## Version 7.0.29
+
+_Tue 01 Dec 2026_
+
+### Supported Editions & Versions
+
+Tested and verified in clean installations of Magento 2:
+
+- Magento Open Source Edition (CE) version 2.4 and later.
+- Magento Commerce On Prem Edition (EE) version 2.4 and later.
+- Magento Commerce Cloud Edition (ECE) version 2.4 and later.
+
+### Highlights
+
+- Add **Sezzle Ads** to the order confirmation page for merchants enrolled with Sezzle. Find the settings at
+  _Stores → Configuration → Sales → Payment Methods → Sezzle → Widget Settings_; they only appear once
+  your store is enrolled. **Enable Sezzle Ads on Order Confirmation Page** is off by default. When it is on,
+  you can choose a **Theme** (Dark or Light) to match your page background, a **Placement** (bottom of
+  page content, below the order confirmation message, or top of page content) and a **Margin** (CSS
+  margin shorthand, default `20px auto`). The ad shows on every order confirmation page, whether or not
+  the order was paid with Sezzle, and works on both Luma and Hyvä themes
+- Show Canadian shoppers the correct installment plan in the checkout installment widget. The widget
+  previously always assumed a US shopper, so Canadian shoppers saw Pay in 5. It now uses the shopper's
+  billing country (or shipping country before billing is entered), updates when the shopper changes
+  country during checkout, and falls back to the store's default country for carts with only virtual
+  products
+- Keep shopper personal information out of `var/log/sezzlepay.log`. Shopper names, email addresses, phone
+  numbers, dates of birth and addresses are now redacted, alongside the credentials already redacted
+  in 7.0.28, and session IDs are replaced with a non-reversible reference. Logs downloaded from the admin
+  and logs sent to Sezzle are redacted the same way
+- New installations now default **Enable Log Tracker** and **Send Logs to Sezzle**
+  (_Sezzle → Developer Settings_) to **No**. Existing stores keep their current settings
+
 ## Version 7.0.28
 
 _Mon 21 Sep 2026_
