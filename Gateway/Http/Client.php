@@ -67,7 +67,7 @@ class Client implements ClientInterface
             'log_origin' => __METHOD__,
             'request' => [
                 'uri' => $transferObject->getUri(),
-                'body' => $transferObject->getBody()
+                'body' => $this->summarizeLogUpload($transferObject->getBody())
             ],
         ];
 
@@ -98,5 +98,25 @@ class Client implements ClientInterface
         } catch (InvalidArgumentException $e) {
             return $response; // settlement details endpoint return CSV, so it will fail in above JSON unserializer
         }
+    }
+
+    /**
+     * Keep the log upload's own payload out of the log
+     *
+     * The log upload request carries the whole current log file in its "log" field. Logging
+     * that body wrote the file back into itself on every cron run, so it grew without bound
+     * and every shopper and merchant detail in it was copied again each time. Only the size
+     * is kept.
+     *
+     * @param mixed $body
+     * @return mixed
+     */
+    private function summarizeLogUpload($body)
+    {
+        if (is_array($body) && isset($body['log']) && is_string($body['log'])) {
+            $body['log'] = sprintf('[%d bytes omitted]', strlen($body['log']));
+        }
+
+        return $body;
     }
 }

@@ -12,6 +12,7 @@ use Magento\Framework\Filesystem\Driver\File;
 use Magento\Store\Api\StoreRepositoryInterface;
 use Sezzle\Sezzlepay\Api\V1Interface;
 use Sezzle\Sezzlepay\Helper\Data;
+use Sezzle\Sezzlepay\Helper\Util;
 use Sezzle\Sezzlepay\Gateway\Config\Config;
 
 /**
@@ -82,16 +83,24 @@ class SezzleLog
                 return;
             }
 
+            // Nothing has been written since the tracker was turned off, and the dated file for
+            // today may not exist; reading it would throw on every run.
+            $logFilePath = BP . $this->helper->getCurrentLogFilePath();
+            if (!$this->config->isLogTrackerEnabled($store->getId()) || !$this->file->isExists($logFilePath)) {
+                return;
+            }
+
             $this->helper->logSezzleActions("****Cron started****");
             $merchantUUID = $this->config->getMerchantUUID();
             $this->helper->logSezzleActions("Merchant UUID : $merchantUUID");
-            $logFilePath = BP . $this->helper->getCurrentLogFilePath();
             $logContents = $this->file->fileGetContents($logFilePath);
             if($logContents === false || empty($logContents)){
                 $this->helper->logSezzleActions("No log contents to send.");
                 return;
             }
-            $this->v1->sendLogsToSezzle($merchantUUID, $logContents, $store->getId());
+            // Redacted again on the way out: today's file can still hold lines an earlier version
+            // of this module wrote before the upgrade, with shopper data and session IDs in clear.
+            $this->v1->sendLogsToSezzle($merchantUUID, Util::redactLogContents($logContents), $store->getId());
             $this->helper->logSezzleActions("****Cron end****");
             return;
         }

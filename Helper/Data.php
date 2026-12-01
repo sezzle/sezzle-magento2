@@ -103,16 +103,15 @@ class Data extends AbstractHelper
             }
 
             // Redact before serializing, not at the call sites. This log file is routinely
-            // sent to Sezzle support by merchants, and a credential that reaches it has
-            // left the merchant's control.
+            // sent to Sezzle support by merchants, and a credential or a shopper's personal
+            // data that reaches it has left the merchant's control.
             if (is_array($data)) {
                 $data = $this->jsonSerializer->serialize(Util::redactSensitive($data));
             } elseif (is_string($data)) {
                 $data = Util::redactSensitiveText($data);
             }
 
-            $customerSessionId = $this->customerSession->getSessionId();
-            $logData = $customerSessionId . ' ' . $data;
+            $logData = $this->getSessionReference() . ' ' . $data;
             $this->logger->info($logData);
         } catch (NoSuchEntityException|InputException $e) {
         } catch (\Throwable $e) {
@@ -123,6 +122,16 @@ class Data extends AbstractHelper
             // reach this. Reported through Magento's own logger so it does not go unnoticed.
             $this->logCriticalFailure('Could not write to the Sezzle log', $e);
         }
+    }
+
+    /**
+     * The stand-in for the shopper's session ID that prefixes every log line
+     *
+     * @return string
+     */
+    private function getSessionReference(): string
+    {
+        return Util::sessionReference((string)$this->customerSession->getSessionId());
     }
 
     /**
