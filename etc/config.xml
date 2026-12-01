@@ -33,6 +33,9 @@
 
 <!--                Sezzle specific config-->
                 <payment_mode>sandbox</payment_mode>
+                <!-- log_tracker and send_logs_via_cron: only affect installs that never saved the Sezzle
+                     section. Existing values and the stored cron_expr are untouched; turning logging or
+                     uploads off for existing stores needs a data patch. -->
                 <log_tracker>0</log_tracker>
                 <active_in_context>0</active_in_context>
                 <tokenize>0</tokenize>

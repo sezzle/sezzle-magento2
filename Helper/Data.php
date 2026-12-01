@@ -125,22 +125,13 @@ class Data extends AbstractHelper
     }
 
     /**
-     * A stable, non-reversible stand-in for the shopper's session ID
-     *
-     * Log lines are prefixed with this so the lines of one checkout can still be grouped
-     * together. The raw session ID used to be written here, and anyone holding the log could
-     * replay it as the shopper's session cookie.
+     * The stand-in for the shopper's session ID that prefixes every log line
      *
      * @return string
      */
     private function getSessionReference(): string
     {
-        $sessionId = (string)$this->customerSession->getSessionId();
-        if ($sessionId === '') {
-            return '-';
-        }
-
-        return substr(hash('sha256', $sessionId), 0, 12);
+        return Util::sessionReference((string)$this->customerSession->getSessionId());
     }
 
     /**
